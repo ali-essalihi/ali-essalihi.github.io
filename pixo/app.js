@@ -22,8 +22,13 @@ const W = { 0: 'Monde 1 : La Souris', 14: 'Monde 2 : Le Clavier' };
 /* ---------- Stockage (localStorage) ---------- */
 let S;
 try { S = JSON.parse(localStorage.getItem('pixo')); } catch (e) {}
-if (!S || S.v !== 1) S = { v: 1, groups: {}, cur: null };
 const save = () => { try { localStorage.setItem('pixo', JSON.stringify(S)); } catch (e) {} };
+/* v1 -> v2 : 3 niveaux (^, ¨, guillemets) insérés à l'index 28 ; la progression des niveaux suivants est décalée */
+if (S && S.v === 1) {
+  Object.values(S.groups).forEach(g => { g.prog = Object.fromEntries(Object.entries(g.prog).map(([i, p]) => [+i < 28 ? +i : +i + 3, p])); });
+  S.v = 2; save();
+}
+if (!S || S.v !== 2) S = { v: 2, groups: {}, cur: null };
 const G = () => S.groups[S.cur];
 const nextMember = (g, li) => g.members.find(m => !(g.prog[li] && g.prog[li][m.n]));
 const done = (g, li) => !nextMember(g, li);
@@ -208,6 +213,12 @@ K('Les accents è et ù', '🧩', 'ses accents graves', "Le è est sur la touche
   [{ s: 'père', n: "è : touche du chiffre 7." }, { s: 'mère', n: "Encore un è." }, { s: 'où', n: "ù : touche à droite de M." }, { s: 'très', n: "Dernier mot !" }]),
 K('Les accents à et ç', '🎨', 'ses couleurs', "Le à est sur la touche du chiffre 0. Le ç est sur la touche du chiffre 9. Appuie sans Maj.",
   [{ s: 'à demain', n: "à : touche du chiffre 0." }, { s: 'ça va', n: "ç : touche du chiffre 9." }, { s: 'leçon', n: "ç au milieu d'un mot." }, { s: 'voilà', n: "Dernier mot !" }]),
+K('Le chapeau : â ê î ô û', '🏞️', 'ses montagnes', "Le chapeau ^ se tape en deux temps. Appuie sur la touche ^ (à droite de la lettre P), sans Maj : rien ne s'affiche, c'est normal ! Puis tape la voyelle.",
+  [{ s: 'â ê î ô û', n: "Touche ^ puis la voyelle. Recommence pour chaque lettre." }, { s: 'âne', n: "â : ^ puis a." }, { s: 'fête', n: "ê : ^ puis e." }, { s: 'île', n: "î : ^ puis i." }, { s: 'drôle', n: "ô : ^ puis o." }, { s: 'flûte', n: "û : ^ puis u. Dernier mot !" }]),
+K('Le tréma : ä ë ï ö ü', '🎵', 'sa mélodie', "Le tréma, ce sont les deux points ¨ sur une lettre. Maintiens Maj ⇧ et appuie sur la touche ^ (à droite de P), relâche, puis tape la voyelle.",
+  [{ s: 'ä ë ï ö ü', n: "Maj ⇧ + touche ^, relâche, puis la voyelle." }, { s: 'Noël', n: "ë : ¨ puis e. N majuscule avec Maj ⇧." }, { s: 'maïs', n: "ï : ¨ puis i." }, { s: 'aigüe', n: "ü : ¨ puis u." }, { s: 'Käthe', n: "ä : un prénom allemand." }, { s: 'Björn', n: "ö : un prénom suédois. Dernier mot !" }]),
+K('Guillemets, apostrophe et parenthèses', '📢', 'son porte-voix', "Pixo veut raconter des histoires ! Le \" est sur la touche du 3, l'apostrophe ' sur la touche du 4, la ( sur la touche du 5 et la ) à droite du 0. Appuie sans Maj.",
+  [{ s: "l'ami", n: "' : touche du chiffre 4, sans Maj." }, { s: "j'aime l'été", n: "Deux apostrophes." }, { s: '"bravo"', n: "\" : touche du chiffre 3. Une fois au début, une fois à la fin." }, { s: '(pixo)', n: "( : touche du 5. ) : à droite du 0." }, { s: 'il dit "salut"', n: "Les guillemets entourent les paroles." }, { s: "l'île (belle)", n: "Un mélange. Dernière phrase !" }]),
 K("L'arobase @", '📧', 'sa boîte e-mail', "Dernier défi : écrire une adresse e-mail ! Le @ s'écrit avec la touche Alt Gr (à droite de la barre d'espace) et la touche du chiffre 0 (la touche du à).",
   [{ s: 'sara@pixo.ma', n: "@ : maintiens Alt Gr et appuie sur la touche du 0. Le point : Maj ⇧ + ; ." }, { s: 'omar@robot.fr', n: "Même chose. Tu y es presque !" }]),
 E('Recopier un petit texte', '📝', 'son carnet', "Tu sais presque tout faire ! Recopie ce petit texte. Les lettres justes deviennent vertes, les fautes deviennent rouges : efface-les avec ⌫ ou clique dessus avec la souris pour corriger.",
@@ -218,10 +229,23 @@ E('Ma fiche de contact', '🏆', 'son badge de clavier', "Dernier défi du clavi
   "Nom : Pixo\nTéléphone : 0612345678\nE-mail : pixo@robot.fr\nPrix (promo) : 5 euros !", "Le : est une touche sans Maj. ( est la touche du 5 et ) est à droite du 0, sans Maj. Chiffres : Maj ⇧. @ : Alt Gr + touche du 0.")
 ];
 
+/* Touches mortes ^ et ¨ : certains navigateurs donnent « ê » directement, d'autres « Dead » puis « e ». On gère les deux. */
+function composer() {
+  let acc = '';
+  return e => {
+    if (e.key === 'Dead') { acc = e.code !== 'BracketLeft' ? '' : e.shiftKey ? '\u0308' : '\u0302'; return ''; }
+    if (e.key === 'Backspace') acc = '';
+    if (e.key.length !== 1) return e.key;
+    const k = acc && /[aeiou]/i.test(e.key) ? (e.key + acc).normalize('NFC') : e.key;
+    acc = '';
+    return k;
+  };
+}
+
 /* Saisie guidée : taper des phrases lettre par lettre (sensible aux majuscules) */
 function typer(P, caps) {
   return (st, h, ok, err) => {
-    let p = 0, i = 0;
+    let p = 0, i = 0; const key = composer();
     st.innerHTML = '<div class="tw"><div><div id="tl" class="tl"></div><div id="tn"></div>' + (caps ? getEmojiImg('<div id="cl" class="cl">🔓 Appuie sur Verr Maj pour voir ce qui se passe</div>') : '') + '</div></div>';
     const cl = e => {
       const c = $('#cl'); if (!c || !e.getModifierState) return; const on = e.getModifierState('CapsLock');
@@ -233,12 +257,13 @@ function typer(P, caps) {
     };
     window.onkeyup = cl;
     window.onkeydown = e => {
-      cl(e); if (e.key.length !== 1) return;
+      cl(e);
       const ag = (e.getModifierState && e.getModifierState('AltGraph')) || (e.ctrlKey && e.altKey);
       if ((e.ctrlKey || e.metaKey) && !ag) return;
+      const k = key(e); if (k.length !== 1) return;
       e.preventDefault(); const t = P[p].s[i];
-      if (e.key === t) { if (++i === P[p].s.length) { i = 0; if (++p === P.length) return ok(); } r(); }
-      else if (t.toLowerCase() !== t.toUpperCase() && e.key.toLowerCase() === t.toLowerCase())
+      if (k === t) { if (++i === P[p].s.length) { i = 0; if (++p === P.length) return ok(); } r(); }
+      else if (t.toLowerCase() !== t.toUpperCase() && k.toLowerCase() === t.toLowerCase())
         err(t === t.toUpperCase() ? "Il faut une MAJUSCULE : active Verr Maj 🔒 (ou maintiens Maj ⇧)." : "Il faut une minuscule : éteins Verr Maj 🔒.");
       else err("Pas la bonne touche. Cherche : " + (t === ' ' ? "la barre d'espace" : "« " + t + " »"));
     };
@@ -251,7 +276,7 @@ function E(t, part, pn, intro, T, tip) { return { t, part, pn, intro, tol: 3, bu
 /* Petit éditeur : lettres justes en vert, fautes en rouge, correction au clavier ou à la souris */
 function editor(T, tip) {
   return (st, h, ok, err) => {
-    let b = '', pos = 0;
+    let b = '', pos = 0; const key = composer();
     st.style.height = 'auto'; st.style.minHeight = '380px'; st.style.overflow = 'visible';
     st.innerHTML = '<div class="mod"><b>Texte à recopier :</b><pre id="md"></pre></div><div class="ed" id="ed"></div><div id="tn" class="tipn"></div>';
     $('#md').textContent = T; $('#tn').textContent = tip;
@@ -268,7 +293,7 @@ function editor(T, tip) {
     window.onkeydown = e => {
       const ag = (e.getModifierState && e.getModifierState('AltGraph')) || (e.ctrlKey && e.altKey);
       if ((e.ctrlKey || e.metaKey) && !ag) return;
-      const k = e.key;
+      const k = key(e);
       if (k === 'Backspace') { if (pos > 0) { b = b.slice(0, pos - 1) + b.slice(pos); pos--; } }
       else if (k === 'Delete') b = b.slice(0, pos) + b.slice(pos + 1);
       else if (k === 'ArrowLeft') pos = Math.max(0, pos - 1);
